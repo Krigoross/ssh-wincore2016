@@ -459,3 +459,20 @@ index="TON_INDEX" sourcetype="SOURCETYPE_AGENTS"
 | rename All_Risk.risk_object AS nom_emis
          All_Risk.normalized_risk_object AS nom_normalise
 | table nom_emis nom_normalise evenements
+
+
+
+
+index=_internal sourcetype=splunkd earliest=-24h component=* log_level=*
+| head 20
+| eval smart_description=case(
+    component="DistributedPeer" AND like(_raw, "%Unable to get server info from%"),
+        printf("Sur %s, Splunk n’a pas pu récupérer les informations d’un serveur pair.", host),
+    log_level="ERROR",
+        printf("Sur %s, le composant %s a signalé une erreur.", host, component),
+    log_level="WARN",
+        printf("Sur %s, le composant %s a émis un avertissement.", host, component),
+    true(),
+        printf("Sur %s, le composant %s a écrit un message de niveau %s.", host, component, log_level)
+)
+| table _time smart_description _raw
