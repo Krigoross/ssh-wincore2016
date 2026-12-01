@@ -512,3 +512,44 @@ index="indexS1" sourcetype="sentinelone:channel:agents"
 | eval ip=mvindex(ip,0),
        mac=if(mvcount(mac)=1,mvindex(mac,0),null())
 | table nt_host ip mac
+
+
+
+
+index="indexS1" sourcetype="sentinelone:channel:agents"
+| spath
+| eval nt_host=lower(trim(computerName))
+| where isnotnull(nt_host) AND nt_host!="" AND nt_host!="-"
+| dedup nt_host sortby -_indextime -_time
+| eval s1_interface=json_array_to_mv(json_extract(_raw,"networkInterfaces"))
+| fields nt_host s1_interface
+| fields - _raw
+| mvexpand s1_interface
+| eval inet=trim(json_extract(s1_interface,"inet")),
+       mac=replace(lower(trim(json_extract(s1_interface,"physical"))),"-",":")
+| eval ip=if(substr(inet,1,1)="[",json_array_to_mv(inet),inet)
+| mvexpand ip
+| eval ip=replace(trim(ip),"/[0-9]+$","")
+| where cidrmatch("0.0.0.0/0",ip)
+    AND NOT (
+        cidrmatch("0.0.0.0/8",ip)
+        OR cidrmatch("127.0.0.0/8",ip)
+        OR cidrmatch("169.254.0.0/16",ip)
+        OR cidrmatch("224.0.0.0/4",ip)
+        OR cidrmatch("240.0.0.0/4",ip)
+    )
+| eval mac=if(
+    match(mac,"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
+    AND mac!="00:00:00:00:00:00" AND mac!="ff:ff:ff:ff:ff:ff",
+    mac,
+    null()
+  )
+| eventstats dc(nt_host) AS postes_par_ip BY ip
+| eventstats dc(nt_host) AS postes_par_mac BY mac
+| where postes_par_ip=1
+| eval mac=if(postes_par_mac=1,mac,null())
+| stats values(ip) AS ip values(mac) AS mac BY nt_host
+| where mvcount(ip)=1
+| eval ip=mvindex(ip,0),
+       mac=if(mvcount(mac)=1,mvindex(mac,0),null())
+| table nt_host ip mac
