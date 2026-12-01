@@ -575,3 +575,24 @@ index="indexS1" sourcetype="sentinelone:channel:agents"
 | where nb_postes=1
 | eval nt_host=mvindex(nt_host,0), mac=if(mvcount(mac)=1,mvindex(mac,0),null())
 | table ip nt_host mac
+
+
+
+index="indexS1" sourcetype="sentinelone:channel:agents"
+| spath
+| eval nt_host=lower(trim(computerName))
+| where isnotnull(nt_host) AND nt_host!=""
+| dedup nt_host
+| eval interface=json_array_to_mv(json_extract(_raw,"networkInterfaces"))
+| fields nt_host interface
+| fields - _raw
+| mvexpand interface
+| spath input=interface path=inet{} output=ip
+| spath input=interface path=physical output=mac
+| mvexpand ip
+| eval ip=trim(ip), mac=lower(trim(mac))
+| where isnotnull(ip) AND ip!=""
+| stats dc(nt_host) AS nb_postes first(nt_host) AS nt_host values(mac) AS mac BY ip
+| where nb_postes=1
+| eval mac=if(mvcount(mac)=1,mvindex(mac,0),null())
+| table ip nt_host mac
