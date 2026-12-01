@@ -476,3 +476,39 @@ index=_internal sourcetype=splunkd earliest=-24h component=* log_level=*
         printf("Sur %s, le composant %s a écrit un message de niveau %s.", host, component, log_level)
 )
 | table _time smart_description _raw
+
+
+
+
+
+index="indexS1" sourcetype="sentinelone:channel:agents"
+| spath
+| eval nt_host=lower(trim(computerName))
+| where isnotnull(nt_host) AND nt_host!="" AND nt_host!="-"
+| dedup nt_host sortby -_indextime -_time
+| eval s1_interface=json_array_to_mv(json_extract(_raw,"networkInterfaces"))
+| fields nt_host s1_interface
+| fields - _raw
+| mvexpand s1_interface
+| spath input=s1_interface path=inet{} output=ip
+| spath input=s1_interface path=physical output=mac
+| mvexpand ip
+| eval ip=replace(trim(ip),"/[0-9]+$",""),
+       mac=replace(lower(trim(mac)),"-",":")
+| where cidrmatch("192.0.2.0/24",ip)
+| eval mac=if(
+    match(mac,"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
+    AND mac!="00:00:00:00:00:00"
+    AND mac!="ff:ff:ff:ff:ff:ff",
+    mac,
+    null()
+  )
+| eventstats dc(nt_host) AS postes_par_ip BY ip
+| eventstats dc(nt_host) AS postes_par_mac BY mac
+| where postes_par_ip=1
+| eval mac=if(postes_par_mac=1,mac,null())
+| stats values(ip) AS ip values(mac) AS mac BY nt_host
+| where mvcount(ip)=1
+| eval ip=mvindex(ip,0),
+       mac=if(mvcount(mac)=1,mvindex(mac,0),null())
+| table nt_host ip mac
