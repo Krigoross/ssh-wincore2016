@@ -596,3 +596,11 @@ index="indexS1" sourcetype="sentinelone:channel:agents"
 | where nb_postes=1
 | eval mac=if(mvcount(mac)=1,mvindex(mac,0),null())
 | table ip nt_host mac
+
+
+index="VOTRE_INDEX" host="VOTRE_POSTE" earliest=-15m source="*Sysmon/Operational" (EventCode=1 OR EventID=1)
+| where isnotnull(ProcessGuid) AND isnotnull(ParentProcessGuid)
+| eval parent=ParentImage." (".ParentProcessGuid.")", child=Image." (".ProcessGuid.")"
+| eval detail=strftime(_time,"%H:%M:%S")." ".coalesce(CommandLine,Image)
+| pstree parent=parent child=child detail=detail spaces=100
+| table tree
